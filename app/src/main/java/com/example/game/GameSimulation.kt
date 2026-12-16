@@ -8,6 +8,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -110,6 +111,12 @@ class GameSimulation(
         playerPitch = 0f
         stamina = 1f
         isSprinting = false
+        sprintPressed = false
+        moveInputX = 0f
+        moveInputY = 0f
+        headBobPhase = 0f
+        headBobOffset = 0f
+        stepTimer = 0f
         isGameOver = false
         isPaused = false
         isChapterComplete = false
@@ -162,7 +169,7 @@ class GameSimulation(
         for (b in buttons) {
             val to = Vec3(b.x, b.y, b.z) - eye
             val d = to.length()
-            if (d < bestDist && d > 0.3f && to.normalized().dot(dir) > 0.89f) {
+            if (d < bestDist && d > 0.3f && to.normalized().dot(dir) > 0.89f && hasLineOfSight(playerX, playerZ, b.x, b.z)) {
                 bestDist = d
                 hitPos = Vec3(b.x, b.y, b.z)
                 hitId = b.id
@@ -173,7 +180,7 @@ class GameSimulation(
         for (n in powerNodes) {
             val to = Vec3(n.x, n.y, n.z) - eye
             val d = to.length()
-            if (d < bestDist && d > 0.3f && to.normalized().dot(dir) > 0.88f) {
+            if (d < bestDist && d > 0.3f && to.normalized().dot(dir) > 0.88f && hasLineOfSight(playerX, playerZ, n.x, n.z)) {
                 bestDist = d
                 hitPos = Vec3(n.x, n.y, n.z)
                 hitId = n.id
@@ -209,7 +216,7 @@ class GameSimulation(
         for (k in keys) {
             if (k.collected) continue
             val to = Vec3(k.x, k.y, k.z) - eye
-            if (to.length() < 3.4f && to.normalized().dot(dir) > 0.78f) {
+            if (to.length() < 3.4f && to.normalized().dot(dir) > 0.78f && hasLineOfSight(playerX, playerZ, k.x, k.z)) {
                 k.collected = true
                 collectedKeyIds.add(k.id)
                 audio.playPickup()
@@ -223,7 +230,7 @@ class GameSimulation(
         for (l in loreItems) {
             if (l.collected) continue
             val to = Vec3(l.x, l.y, l.z) - eye
-            if (to.length() < 3.4f && to.normalized().dot(dir) > 0.78f) {
+            if (to.length() < 3.4f && to.normalized().dot(dir) > 0.78f && hasLineOfSight(playerX, playerZ, l.x, l.z)) {
                 l.collected = true
                 activeLore = l
                 onLoreFound(l.id)
@@ -238,7 +245,8 @@ class GameSimulation(
             val cx = (d.gridX + 0.5f) * LevelGeometryBuilder.CELL_SIZE
             val cz = (d.gridZ + 0.5f) * LevelGeometryBuilder.CELL_SIZE
             val dist = sqrt((cx - playerX) * (cx - playerX) + (cz - playerZ) * (cz - playerZ))
-            if (dist < 4.2f) {
+            val toDoor = Vec3(cx, 1.4f, cz) - eye
+            if (dist < 4.2f && toDoor.normalized().dot(dir) > 0.35f && hasLineOfSight(playerX, playerZ, cx, cz)) {
                 if (canOpenDoor(d)) {
                     openDoor(d)
                 } else {
@@ -320,7 +328,9 @@ class GameSimulation(
         val speed = if (isSprinting) 5.5f else 3.3f
         val fwd = Vec3(sin(playerYaw), 0f, -cos(playerYaw))
         val right = rightFromYaw(playerYaw)
-        val moveVec = (fwd * (-moveInputY) + right * moveInputX)
+        val rawMove = fwd * (-moveInputY.coerceIn(-1f, 1f)) + right * moveInputX.coerceIn(-1f, 1f)
+        val rawLength = sqrt(rawMove.x * rawMove.x + rawMove.z * rawMove.z)
+        val moveVec = if (rawLength > 1f) rawMove * (1f / rawLength) else rawMove
         val dx = moveVec.x * speed * dt
         val dz = moveVec.z * speed * dt
 
@@ -678,20 +688,20 @@ class GameSimulation(
         for (k in keys) {
             if (k.collected) continue
             val to = Vec3(k.x, k.y, k.z) - eye
-            if (to.length() < 3.4f && to.normalized().dot(dir) > 0.78f) {
+            if (to.length() < 3.4f && to.normalized().dot(dir) > 0.78f && hasLineOfSight(playerX, playerZ, k.x, k.z)) {
                 return FocusPrompt(k.name, "Toque em USAR", Color(0xFFE8A838), canInteract = true)
             }
         }
         for (l in loreItems) {
             if (l.collected) continue
             val to = Vec3(l.x, l.y, l.z) - eye
-            if (to.length() < 3.4f && to.normalized().dot(dir) > 0.78f) {
+            if (to.length() < 3.4f && to.normalized().dot(dir) > 0.78f && hasLineOfSight(playerX, playerZ, l.x, l.z)) {
                 return FocusPrompt(l.title, "${l.typeLabel} — USAR", Color(0xFF5CE08C), canInteract = true)
             }
         }
         for (b in buttons) {
             val to = Vec3(b.x, b.y, b.z) - eye
-            if (to.length() < 11.5f && to.normalized().dot(dir) > 0.88f) {
+            if (to.length() < 11.5f && to.normalized().dot(dir) > 0.88f && hasLineOfSight(playerX, playerZ, b.x, b.z)) {
                 val hint = when (b.handFilter) {
                     HandSide.LEFT -> "Dispare mão AZUL"
                     HandSide.RIGHT -> "Dispare mão VERMELHA"
@@ -708,7 +718,7 @@ class GameSimulation(
         }
         for (n in powerNodes) {
             val to = Vec3(n.x, n.y, n.z) - eye
-            if (to.length() < 11.5f && to.normalized().dot(dir) > 0.88f) {
+            if (to.length() < 11.5f && to.normalized().dot(dir) > 0.88f && hasLineOfSight(playerX, playerZ, n.x, n.z)) {
                 return FocusPrompt(
                     n.label,
                     when (n.role) {
@@ -726,7 +736,10 @@ class GameSimulation(
             if (d.state != DoorState.CLOSED) continue
             val cx = (d.gridX + 0.5f) * LevelGeometryBuilder.CELL_SIZE
             val cz = (d.gridZ + 0.5f) * LevelGeometryBuilder.CELL_SIZE
-            if (distToPoint(playerX, playerZ, cx, cz) < 4.0f) {
+            val toDoor = Vec3(cx, 1.4f, cz) - eye
+            if (distToPoint(playerX, playerZ, cx, cz) < 4.0f &&
+                toDoor.normalized().dot(dir) > 0.35f && hasLineOfSight(playerX, playerZ, cx, cz)
+            ) {
                 return FocusPrompt(
                     d.label,
                     if (canOpenDoor(d)) "Toque em USAR" else "Trancada",
@@ -740,13 +753,18 @@ class GameSimulation(
 
     fun collides(x: Float, z: Float, radius: Float): Boolean {
         val cs = LevelGeometryBuilder.CELL_SIZE
-        val minGX = ((x - radius) / cs).toInt()
-        val maxGX = ((x + radius) / cs).toInt()
-        val minGZ = ((z - radius) / cs).toInt()
-        val maxGZ = ((z + radius) / cs).toInt()
+        val minGX = floor((x - radius) / cs).toInt()
+        val maxGX = floor((x + radius) / cs).toInt()
+        val minGZ = floor((z - radius) / cs).toInt()
+        val maxGZ = floor((z + radius) / cs).toInt()
         for (gz in minGZ..maxGZ) {
             for (gx in minGX..maxGX) {
-                if (isBlockedCell(gx, gz)) return true
+                if (!isBlockedCell(gx, gz)) continue
+                val nearestX = x.coerceIn(gx * cs, (gx + 1) * cs)
+                val nearestZ = z.coerceIn(gz * cs, (gz + 1) * cs)
+                val dx = x - nearestX
+                val dz = z - nearestZ
+                if (dx * dx + dz * dz < radius * radius) return true
             }
         }
         return false
@@ -754,12 +772,11 @@ class GameSimulation(
 
     private fun isBlockedCell(gx: Int, gz: Int): Boolean {
         val map = chapter.map
-        if (gz < 0 || gz >= map.size || gx < 0 || gx >= map[0].length) return true
-        if (map[gz][gx] == '#') return true
-        for (d in doors) {
-            if (d.gridX == gx && d.gridZ == gz && d.openAmount < 0.72f) return true
-        }
-        return false
+        if (gz < 0 || gz >= map.size || gx < 0 || gx >= map[gz].length) return true
+        // A door may replace a wall cell in the map. Its animated state must take precedence.
+        val door = doors.firstOrNull { it.gridX == gx && it.gridZ == gz }
+        if (door != null) return door.openAmount < 0.72f
+        return map[gz][gx] == '#'
     }
 
     private fun raycastWallDistance(origin: Vec3, dir: Vec3, maxDist: Float): Float {
@@ -767,8 +784,8 @@ class GameSimulation(
         val step = 0.25f
         while (t < maxDist) {
             val p = origin + dir * t
-            val gx = (p.x / LevelGeometryBuilder.CELL_SIZE).toInt()
-            val gz = (p.z / LevelGeometryBuilder.CELL_SIZE).toInt()
+            val gx = floor(p.x / LevelGeometryBuilder.CELL_SIZE).toInt()
+            val gz = floor(p.z / LevelGeometryBuilder.CELL_SIZE).toInt()
             if (isBlockedCell(gx, gz)) return t
             t += step
         }
@@ -782,17 +799,19 @@ class GameSimulation(
         val steps = (d / 0.4f).toInt().coerceAtLeast(1)
         for (i in 1 until steps) {
             val f = i.toFloat() / steps
-            val gx = ((x0 + dx * f) / LevelGeometryBuilder.CELL_SIZE).toInt()
-            val gz = ((z0 + dz * f) / LevelGeometryBuilder.CELL_SIZE).toInt()
-            if (isBlockedCell(gx, gz)) return false
+            val gx = floor((x0 + dx * f) / LevelGeometryBuilder.CELL_SIZE).toInt()
+            val gz = floor((z0 + dz * f) / LevelGeometryBuilder.CELL_SIZE).toInt()
+            val targetGX = floor(x1 / LevelGeometryBuilder.CELL_SIZE).toInt()
+            val targetGZ = floor(z1 / LevelGeometryBuilder.CELL_SIZE).toInt()
+            if ((gx != targetGX || gz != targetGZ) && isBlockedCell(gx, gz)) return false
         }
         return true
     }
 
     private fun findPath(sx: Float, sz: Float, tx: Float, tz: Float): List<Pair<Int, Int>> {
         val cs = LevelGeometryBuilder.CELL_SIZE
-        val start = (sx / cs).toInt() to (sz / cs).toInt()
-        val goal = (tx / cs).toInt() to (tz / cs).toInt()
+        val start = floor(sx / cs).toInt() to floor(sz / cs).toInt()
+        val goal = floor(tx / cs).toInt() to floor(tz / cs).toInt()
         if (start == goal) return emptyList()
 
         val q = ArrayDeque<Pair<Int, Int>>()

@@ -256,18 +256,45 @@ object ProceduralTextures {
     private fun genMetal(s: Int): Bitmap {
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val p = Paint()
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val rng = Random(77)
-        bmp.eraseColor(Color.rgb(76, 78, 82))
-        for (i in 0 until 120) {
-            p.color = Color.argb(28, 22, 16, 14)
-            c.drawRect(
-                rng.nextFloat() * s, rng.nextFloat() * s,
-                rng.nextFloat() * s, (rng.nextFloat() * 3f + 2f) + rng.nextFloat() * s * 0.05f, p
-            )
+        bmp.eraseColor(Color.rgb(70, 73, 76))
+
+        // Fine brushed steel grain: restrained alternating hairlines catch the light naturally.
+        for (i in 0 until s) {
+            val value = if (i % 3 == 0) 18 else if (i % 3 == 1) 8 else 0
+            p.color = Color.argb(20, 185 + value, 188 + value, 190 + value)
+            c.drawLine(0f, i.toFloat(), s.toFloat(), i.toFloat(), p)
         }
-        p.color = Color.argb(90, 120, 62, 34)
-        c.drawRect(0f, s * 0.8f, s.toFloat(), s.toFloat(), p)
+
+        // Randomized shallow scratches with valid bounds (the old version sometimes inverted them).
+        for (i in 0 until 170) {
+            val x = rng.nextFloat() * s
+            val y = rng.nextFloat() * s
+            val w = 2f + rng.nextFloat() * (s * 0.22f)
+            val h = 1f + rng.nextFloat() * 2f
+            p.color = if (rng.nextBoolean()) Color.argb(45, 190, 185, 168) else Color.argb(48, 22, 18, 16)
+            c.drawRect(x, y, (x + w).coerceAtMost(s.toFloat()), (y + h).coerceAtMost(s.toFloat()), p)
+        }
+
+        // Oxidized seams and grime gathered along the lower edge.
+        p.color = Color.argb(80, 76, 37, 25)
+        c.drawRect(0f, s * 0.80f, s.toFloat(), s.toFloat(), p)
+        p.color = Color.argb(130, 24, 24, 25)
+        p.strokeWidth = (s / 160f).coerceAtLeast(1f)
+        c.drawLine(0f, s * 0.16f, s.toFloat(), s * 0.16f, p)
+        c.drawLine(0f, s * 0.84f, s.toFloat(), s * 0.84f, p)
+
+        // Recessed fasteners with a small worn highlight.
+        val inset = s * 0.07f
+        for (x in listOf(inset, s - inset)) {
+            for (y in listOf(inset, s - inset)) {
+                p.color = Color.argb(150, 24, 25, 26)
+                c.drawCircle(x, y, (s / 38f).coerceAtLeast(2f), p)
+                p.color = Color.argb(120, 154, 151, 142)
+                c.drawCircle(x - s * 0.006f, y - s * 0.006f, (s / 75f).coerceAtLeast(1f), p)
+            }
+        }
         return bmp
     }
 

@@ -75,6 +75,42 @@ class MeshBuffer(private val capacityFloats: Int = 24000) {
         addQuad(x0, y0, z0, 0f, uvScale, x1, y0, z0, uvScale, uvScale, x1, y0, z1, uvScale, 0f, x0, y0, z1, 0f, 0f, 0f, -1f, 0f)
     }
 
+    fun addUvSphere(
+        cx: Float, cy: Float, cz: Float,
+        rx: Float, ry: Float, rz: Float,
+        rings: Int = 12,
+        segments: Int = 20
+    ) {
+        fun put(ring: Int, segment: Int) {
+            val v = ring.toFloat() / rings
+            val theta = Math.PI.toFloat() * v
+            val u = segment.toFloat() / segments
+            val phi = (Math.PI * 2.0).toFloat() * u
+            val ny = kotlin.math.cos(theta)
+            val radial = kotlin.math.sin(theta)
+            val nx = radial * kotlin.math.cos(phi)
+            val nz = radial * kotlin.math.sin(phi)
+            val normalX = nx / rx
+            val normalY = ny / ry
+            val normalZ = nz / rz
+            val normalLength = kotlin.math.sqrt(normalX * normalX + normalY * normalY + normalZ * normalZ)
+                .coerceAtLeast(0.0001f)
+            addVertex(
+                cx + nx * rx, cy + ny * ry, cz + nz * rz,
+                normalX / normalLength, normalY / normalLength, normalZ / normalLength,
+                u, 1f - v
+            )
+        }
+        for (ring in 0 until rings) {
+            for (segment in 0 until segments) {
+                val next = segment + 1
+                // Winding faces outward; duplicate vertices keep the latitude-longitude seam clean.
+                put(ring, segment); put(ring, next); put(ring + 1, next)
+                put(ring, segment); put(ring + 1, next); put(ring + 1, segment)
+            }
+        }
+    }
+
     fun upload(): FloatBuffer {
         val bb = ByteBuffer.allocateDirect(floatPos * 4).order(ByteOrder.nativeOrder())
         val fb = bb.asFloatBuffer()
@@ -95,7 +131,8 @@ object LevelGeometryBuilder {
         val ceilings: MeshBuffer,
         val crates: MeshBuffer,
         val metalProps: MeshBuffer,
-        val unitCube: MeshBuffer
+        val unitCube: MeshBuffer,
+        val unitSphere: MeshBuffer
     )
 
     fun build(chapter: ChapterDefinition): BuiltLevel {
@@ -107,6 +144,9 @@ object LevelGeometryBuilder {
         val unitCube = MeshBuffer(300)
         unitCube.addBox(0f, 0f, 0f, 1f, 1f, 1f, 1f)
         unitCube.upload()
+        val unitSphere = MeshBuffer(6000)
+        unitSphere.addUvSphere(0f, 0f, 0f, 0.5f, 0.5f, 0.5f, rings = 18, segments = 24)
+        unitSphere.upload()
 
         val map = chapter.map
         val rows = map.size
@@ -195,6 +235,6 @@ object LevelGeometryBuilder {
         crates.upload()
         metalProps.upload()
 
-        return BuiltLevel(walls, floors, ceilings, crates, metalProps, unitCube)
+        return BuiltLevel(walls, floors, ceilings, crates, metalProps, unitCube, unitSphere)
     }
 }

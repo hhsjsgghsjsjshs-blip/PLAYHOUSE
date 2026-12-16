@@ -18,6 +18,7 @@ class ShaderProgram {
 
     val uMVP: Int
     val uModel: Int
+    val uNormalMatrix: Int
     val uTexture: Int
     val uTint: Int
     val uEmissive: Int
@@ -40,6 +41,13 @@ class ShaderProgram {
             GLES20.glAttachShader(prog, vs)
             GLES20.glAttachShader(prog, fs)
             GLES20.glLinkProgram(prog)
+            val status = IntArray(1)
+            GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, status, 0)
+            if (status[0] == 0) {
+                val log = GLES20.glGetProgramInfoLog(prog)
+                GLES20.glDeleteProgram(prog)
+                throw IllegalStateException("Shader link failed: $log")
+            }
         }
         GLES20.glDeleteShader(vs)
         GLES20.glDeleteShader(fs)
@@ -50,6 +58,7 @@ class ShaderProgram {
 
         uMVP = GLES20.glGetUniformLocation(programId, "uMVP")
         uModel = GLES20.glGetUniformLocation(programId, "uModel")
+        uNormalMatrix = GLES20.glGetUniformLocation(programId, "uNormalMatrix")
         uTexture = GLES20.glGetUniformLocation(programId, "uTexture")
         uTint = GLES20.glGetUniformLocation(programId, "uTint")
         uEmissive = GLES20.glGetUniformLocation(programId, "uEmissive")
@@ -74,6 +83,13 @@ class ShaderProgram {
         val shader = GLES20.glCreateShader(type)
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            val log = GLES20.glGetShaderInfoLog(shader)
+            GLES20.glDeleteShader(shader)
+            throw IllegalStateException("Shader compilation failed: $log")
+        }
         return shader
     }
 
@@ -85,6 +101,7 @@ class ShaderProgram {
 
             uniform mat4 uMVP;
             uniform mat4 uModel;
+            uniform mat4 uNormalMatrix;
 
             varying vec3 vWorldPos;
             varying vec3 vNormal;
@@ -93,7 +110,7 @@ class ShaderProgram {
             void main() {
                 vec4 world = uModel * vec4(aPosition, 1.0);
                 vWorldPos = world.xyz;
-                vNormal = normalize((uModel * vec4(aNormal, 0.0)).xyz);
+                vNormal = normalize((uNormalMatrix * vec4(aNormal, 0.0)).xyz);
                 vTexCoord = aTexCoord;
                 gl_Position = uMVP * vec4(aPosition, 1.0);
             }
@@ -130,6 +147,8 @@ class ShaderProgram {
 
                 vec3 N = normalize(vNormal);
                 vec3 lighting = vec3(uAmbient);
+                vec3 viewDir = normalize(uCameraPos - vWorldPos);
+                vec3 specular = vec3(0.0);
 
                 // Player flashlight spotlight
                 if (uFlashOn > 0.5) {
@@ -139,8 +158,11 @@ class ShaderProgram {
                     float theta = dot(dir, normalize(uFlashDir));
                     float spot = smoothstep(0.76, 0.94, theta);
                     float atten = 1.0 / (1.0 + 0.09 * dist + 0.025 * dist * dist);
-                    float ndl = max(dot(N, -dir), 0.15);
-                    lighting += vec3(1.0, 0.93, 0.80) * spot * atten * ndl * 2.1;
+                    float ndl = max(dot(N, -dir), 0.0);
+                    vec3 flashColor = vec3(1.0, 0.93, 0.80) * spot * atten;
+                    lighting += flashColor * ndl * 2.1;
+                    vec3 halfDir = normalize(-dir + viewDir);
+                    specular += flashColor * pow(max(dot(N, halfDir), 0.0), 28.0) * 0.28;
                 }
 
                 // Dynamic flickering point lights
@@ -149,12 +171,15 @@ class ShaderProgram {
                     vec3 lVec = uLightPos[i] - vWorldPos;
                     float d = length(lVec);
                     vec3 lDir = lVec / max(d, 0.001);
-                    float ndl = max(dot(N, lDir), 0.18);
+                    float ndl = max(dot(N, lDir), 0.0);
                     float att = 1.0 / (1.0 + 0.18 * d + 0.075 * d * d);
-                    lighting += uLightColor[i] * att * ndl * 1.6;
+                    vec3 light = uLightColor[i] * att;
+                    lighting += light * ndl * 1.6;
+                    vec3 halfDir = normalize(lDir + viewDir);
+                    specular += light * pow(max(dot(N, halfDir), 0.0), 22.0) * 0.22;
                 }
 
-                vec3 lit = base.rgb * lighting;
+                vec3 lit = base.rgb * lighting + specular;
                 lit = mix(lit, base.rgb, uEmissive);
 
                 // Atmospheric exponential fog
