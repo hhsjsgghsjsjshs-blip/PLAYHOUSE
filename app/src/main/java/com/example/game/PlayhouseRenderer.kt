@@ -411,7 +411,7 @@ class PlayhouseRenderer(
             val horizontal = sqrt(sx * sx + sz * sz)
             val length = sqrt(horizontal * horizontal + sy * sy)
             val yawDeg = Math.toDegrees(atan2(sx, sz).toDouble()).toFloat()
-            val pitchDeg = -Math.toDegrees(atan2(sy, horizontal.coerceAtLeast(0.0001f).toDouble())).toFloat()
+            val pitchDeg = -Math.toDegrees(atan2(sy.toDouble(), horizontal.coerceAtLeast(0.0001f).toDouble())).toFloat()
             drawBox(
                 sh, segmentMesh, whiteTex,
                 (a.x + z.x) * 0.5f, (a.y + z.y) * 0.5f, (a.z + z.z) * 0.5f,
