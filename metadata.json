@@ -1,0 +1,6 @@
+{
+  "name": "PLAYHOUSE",
+  "description": "Jogo de terror e sobrevivência em primeira pessoa na fábrica de brinquedos abandonada com Multi-Grab, enigmas elétricos e IA de monstros.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
